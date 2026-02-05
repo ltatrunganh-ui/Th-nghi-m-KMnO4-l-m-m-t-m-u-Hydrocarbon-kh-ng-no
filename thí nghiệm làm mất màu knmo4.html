@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Mô phỏng Thí nghiệm Oxi hóa KMnO4</title>
+    <style>
+        :root {
+            --purple: #8e44ad;
+            --black: #1a1a1a;
+            --glass: rgba(255, 255, 255, 0.3);
+            --bg-color: #2c3e50;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: var(--bg-color); color: white; display: flex; flex-direction: column; align-items: center; padding: 20px; margin: 0; }
+        .lab-card { background: white; width: 1000px; padding: 30px; border-radius: 15px; box-shadow: 0 10px 40px rgba(0,0,0,0.3); color: #333; margin-top: 10px; }
+        
+        .lab-bench { display: flex; justify-content: space-around; height: 450px; background: #fdfdfd; border-bottom: 12px solid #7f8c8d; border-radius: 8px; position: relative; padding-top: 50px; }
+
+        /* Ống nghiệm */
+        .tube-wrapper { display: flex; flex-direction: column; align-items: center; width: 220px; position: relative; }
+        .test-tube { 
+            width: 70px; height: 300px; border: 2.5px solid #bdc3c7; border-top: none; 
+            border-bottom-left-radius: 35px; border-bottom-right-radius: 35px; 
+            position: relative; background: var(--glass); overflow: hidden; 
+            box-shadow: inset -5px 0 15px rgba(255,255,255,0.4); z-index: 5;
+        }
+
+        /* Dung dịch thuốc tím */
+        .liquid { 
+            position: absolute; bottom: 0; width: 100%; height: 70%; 
+            background-color: var(--purple); transition: background-color 6s ease; z-index: 1; 
+        }
+
+        /* Bọt khí tụ trên bề mặt (Foam) */
+        .surface-foam { position: absolute; top: 30%; width: 100%; height: 15px; z-index: 4; pointer-events: none; }
+
+        /* Kết tủa MnO2 đen lắng ở đáy */
+        .mno2-base { position: absolute; bottom: 0; width: 100%; height: 0; background: #000; transition: height 8s ease; z-index: 3; }
+
+        /* Ống dẫn khí thủy tinh */
+        .gas-pipe { position: absolute; width: 8px; height: 360px; background: rgba(189, 195, 199, 0.6); left: 50%; transform: translateX(-50%); top: -80px; border-radius: 4px; z-index: 6; }
+
+        /* Bong bóng khí bay lên */
+        .bubble { position: absolute; background: rgba(255, 255, 255, 0.4); border-radius: 50%; bottom: 20px; left: 50%; opacity: 0; box-shadow: inset 0 0 2px white; }
+        @keyframes bubbleFloat {
+            0% { transform: translate(-50%, 0); opacity: 0.8; }
+            100% { transform: translate(calc(-50% + var(--drift)), -200px); opacity: 0; }
+        }
+
+        /* Hạt bọt khí trên bề mặt */
+        .foam-dot { position: absolute; background: rgba(255, 255, 255, 0.9); border-radius: 50%; opacity: 0; }
+        @keyframes foamPop { 0% { transform: scale(0.6); opacity: 1; } 100% { transform: scale(1.3); opacity: 0; } }
+
+        /* Bảng điều khiển */
+        .controls { display: flex; justify-content: center; gap: 20px; margin-top: 30px; }
+        button { padding: 12px 25px; border-radius: 50px; border: none; font-weight: bold; cursor: pointer; transition: 0.3s; font-size: 1rem; color: white; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .btn-ethylene { background: #3498db; }
+        .btn-acetylene { background: #e67e22; }
+        .btn-reset { background: #95a5a6; }
+        button:hover { transform: translateY(-2px); filter: brightness(1.1); }
+        button:disabled { background: #ccc; transform: none; box-shadow: none; }
+
+        /* Mô tả hiện tượng */
+        .theory-panel { margin: 25px auto; width: 90%; padding: 20px; background: #fff9e6; border-radius: 10px; border-left: 6px solid #f1c40f; color: #333; }
+        .equation { font-family: 'Courier New', monospace; font-size: 1.05em; color: #c0392b; font-weight: bold; margin: 10px 0; padding: 10px; background: #fff; border-radius: 5px; display: none; }
+        .phenomenon-text { line-height: 1.6; }
+    </style>
+</head>
+<body>
+
+<div class="lab-card">
+    <h2 style="text-align: center; color: #2c3e50;">Mô phỏng Thí nghiệm KMnO<sub>4</sub> làm mất màu Hydrocarbon không no</h2>
+
+    <div class="lab-bench">
+        <div class="tube-wrapper">
+            <div style="margin-bottom: 10px; font-weight: bold;">Ống 1: Ethylene (C₂H₄)</div>
+            <div class="test-tube" id="tube1">
+                <div class="gas-pipe"></div>
+                <div class="liquid" id="liq1"></div>
+                <div class="surface-foam" id="foam1"></div>
+                <div class="mno2-base" id="ppt1"></div>
+                <div id="bubbles1" style="position: absolute; bottom: 0; width: 100%;"></div>
+            </div>
+        </div>
+
+        <div class="tube-wrapper">
+            <div style="margin-bottom: 10px; font-weight: bold;">Ống 2: Acetylene (C₂H₂)</div>
+            <div class="test-tube" id="tube2">
+                <div class="gas-pipe"></div>
+                <div class="liquid" id="liq2"></div>
+                <div class="surface-foam" id="foam2"></div>
+                <div class="mno2-base" id="ppt2"></div>
+                <div id="bubbles2" style="position: absolute; bottom: 0; width: 100%;"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <button class="btn-ethylene" id="btn1" onclick="startReaction(1)">Sục Ethylene</button>
+        <button class="btn-acetylene" id="btn2" onclick="startReaction(2)">Sục Acetylene</button>
+        <button class="btn-reset" onclick="location.reload()">Làm mới thí nghiệm</button>
+    </div>
+
+    <div class="theory-panel">
+        <div class="phenomenon-text" id="status-text">
+            <strong>Hiện tượng:</strong> Dung dịch KMnO<sub>4</sub> ban đầu có màu tím đặc trưng.
+        </div>
+        <div class="equation" id="eq-box"></div>
+    </div>
+</div>
+
+<script>
+    function startReaction(id) {
+        document.getElementById('btn' + id).disabled = true;
+        const liq = document.getElementById('liq' + id);
+        const ppt = document.getElementById('ppt' + id);
+        const foamArea = document.getElementById('foam' + id);
+        const bubblesArea = document.getElementById('bubbles' + id);
+        const statusText = document.getElementById('status-text');
+        const eqBox = document.getElementById('eq-box');
+
+        // Cập nhật hiện tượng & phương trình
+        eqBox.style.display = "block";
+        if(id === 1) {
+            statusText.innerHTML = "<strong>Hiện tượng ống 1:</strong> Khí Ethylene làm mất màu tím dung dịch KMnO<sub>4</sub>. Xuất hiện các bọt khí trắng sủi lên mạnh và lắng dần lớp kết tủa đen MnO<sub>2</sub> dưới đáy.";
+            eqBox.innerHTML = "3CH₂=CH₂ + 2KMnO₄ + 4H₂O → 3HO–CH₂–CH₂–OH + 2MnO₂↓ + 2KOH";
+        } else {
+            statusText.innerHTML = "<strong>Hiện tượng ống 2:</strong> Khí Acetylene làm dung dịch KMnO<sub>4</sub> mất màu tím nhanh chóng. Xuất hiện vẩn đục đen lơ lửng rồi lắng xuống thành kết tủa MnO<sub>2</sub>.";
+            eqBox.innerHTML = "3CH≡CH + 8KMnO₄ + 4H₂O → 3HOOC–COOH + 8MnO₂↓ + 8KOH";
+        }
+
+        // 1. Hiệu ứng sủi bọt từ ống dẫn khí bay lên
+        let bTimer = setInterval(() => {
+            const b = document.createElement('div');
+            b.className = 'bubble';
+            const size = Math.random() * 10 + 4;
+            b.style.width = size + 'px';
+            b.style.height = size + 'px';
+            b.style.left = (Math.random() * 30 + 20) + 'px';
+            const drift = (Math.random() * 40 - 20) + 'px';
+            b.style.setProperty('--drift', drift);
+            b.style.animation = `bubbleFloat ${Math.random() * 0.4 + 0.6}s linear forwards`;
+            bubblesArea.appendChild(b);
+            setTimeout(() => b.remove(), 1000);
+        }, 100);
+
+        // 2. Hiệu ứng bọt tụ trên bề mặt chất lỏng (foam)
+        let fTimer = setInterval(() => {
+            const f = document.createElement('div');
+            f.className = 'foam-dot';
+            const size = Math.random() * 12 + 6;
+            f.style.width = size + 'px';
+            f.style.height = size + 'px';
+            f.style.left = (Math.random() * 90) + '%';
+            f.style.top = (Math.random() * 10) + 'px';
+            f.style.animation = `foamPop ${Math.random() * 0.8 + 0.5}s ease-out forwards`;
+            foamArea.appendChild(f);
+            setTimeout(() => f.remove(), 1200);
+        }, 60);
+
+        // 3. Biến đổi hóa học (Mất màu tím + Xuất hiện kết tủa đen)
+        setTimeout(() => {
+            liq.style.backgroundColor = "rgba(230, 230, 230, 0.2)"; // Trở nên không màu
+            ppt.style.height = "50px"; // Kết tủa MnO2 dâng lên
+        }, 800);
+
+        // Kết thúc sục khí sau 10 giây
+        setTimeout(() => {
+            clearInterval(bTimer);
+            clearInterval(fTimer);
+        }, 10000);
+    }
+</script>
+
+</body>
+</html>
